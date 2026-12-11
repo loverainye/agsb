@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent
 _streamlit_process: subprocess.Popen[bytes] | None = None
 _streamlit_port = 0
 _http_client: httpx.AsyncClient | None = None
+_runtime_lock = asyncio.Lock()
 
 
 def _choose_web_port(public_port: int, singbox_port: int) -> int:
@@ -69,31 +70,40 @@ async def _wait_for_port(port: int, timeout: float = 60) -> None:
     raise RuntimeError(f"Streamlit did not start on port {port}")
 
 
+async def _ensure_runtime() -> None:
+    global _streamlit_process, _streamlit_port, _http_client
+    if _http_client is not None:
+        return
+    async with _runtime_lock:
+        if _http_client is not None:
+            return
+        public_port = _port("PORT", 8501)
+        singbox_port = _port("SINGBOX_PORT", 49999)
+        _streamlit_port = _choose_web_port(public_port, singbox_port)
+        env = os.environ.copy()
+        env.update({
+            "STREAMLIT_SERVER_ADDRESS": "127.0.0.1",
+            "STREAMLIT_SERVER_PORT": str(_streamlit_port),
+            "STREAMLIT_SERVER_HEADLESS": "true",
+            "STREAMLIT_SERVER_ENABLECORS": "false",
+            "STREAMLIT_SERVER_ENABLEXSRFPROTECTION": "false",
+            "PYTHONUNBUFFERED": "1",
+        })
+        _streamlit_process = subprocess.Popen(
+            _streamlit_command(_streamlit_port), cwd=ROOT, env=env,
+            stdout=None, stderr=None, start_new_session=True,
+        )
+        await _wait_for_port(_streamlit_port)
+        _http_client = httpx.AsyncClient(timeout=None, follow_redirects=False)
+        print(
+            f"Enzonic ASGI gateway: PORT={public_port}; "
+            f"Streamlit={_streamlit_port}; VMess={singbox_port}", flush=True,
+        )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global _streamlit_process, _streamlit_port, _http_client
-    public_port = _port("PORT", 8501)
-    singbox_port = _port("SINGBOX_PORT", 49999)
-    _streamlit_port = _choose_web_port(public_port, singbox_port)
-    env = os.environ.copy()
-    env.update({
-        "STREAMLIT_SERVER_ADDRESS": "127.0.0.1",
-        "STREAMLIT_SERVER_PORT": str(_streamlit_port),
-        "STREAMLIT_SERVER_HEADLESS": "true",
-        "STREAMLIT_SERVER_ENABLECORS": "false",
-        "STREAMLIT_SERVER_ENABLEXSRFPROTECTION": "false",
-        "PYTHONUNBUFFERED": "1",
-    })
-    _streamlit_process = subprocess.Popen(
-        _streamlit_command(_streamlit_port), cwd=ROOT, env=env,
-        stdout=None, stderr=None, start_new_session=True,
-    )
-    await _wait_for_port(_streamlit_port)
-    _http_client = httpx.AsyncClient(timeout=None, follow_redirects=False)
-    print(
-        f"Enzonic ASGI gateway: PORT={public_port}; "
-        f"Streamlit={_streamlit_port}; VMess={singbox_port}", flush=True,
-    )
+    await _ensure_runtime()
     try:
         yield
     finally:
@@ -127,6 +137,7 @@ async def healthz() -> Response:
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
 async def proxy_http(path: str, request: Request) -> Response:
+    await _ensure_runtime()
     if _http_client is None:
         return Response(content=b"gateway is starting\n", status_code=503)
     url = f"http://127.0.0.1:{_streamlit_port}/{path}"
@@ -151,6 +162,7 @@ async def _connect_ws(uri: str, headers: dict[str, str]):
 @app.websocket("/{path:path}")
 async def proxy_websocket(path: str, websocket: WebSocket) -> None:
     await websocket.accept()
+    await _ensure_runtime()
     port = _port("SINGBOX_PORT", 49999) if _is_vmess_path("/" + path) else _streamlit_port
     uri = f"ws://127.0.0.1:{port}/{path}"
     if websocket.query_params:
