@@ -442,6 +442,12 @@ cd ~ && curl -fsSL https://raw.githubusercontent.com/zhumengkang/agsb/main/agsb-
 
 `upload-yuancheng.py` 是 Streamlit 入口。打开应用页面后，脚本在后台启动 `agsb-v2.py`；私有应用需先登录。只有 Uvicorn 日志时，先确认页面已加载。SSH 使用官方 Tailscale 二进制程序，启用方式和身份恢复配置见下文；应用日志会输出 `Tailscale SSH connection: ssh ...`。连接命令不写入 TXT 文件，也不上传到第三方文件服务。
 
+### Enzonic Deploy
+
+仓库包含 Dockerfile，可直接连接 GitHub 仓库部署到 Enzonic Deploy。Docker 镜像以前台 Streamlit 进程运行，监听平台注入的 `PORT`；sing-box 使用独立的 `SINGBOX_PORT`（默认 `49999`），避免和网页端口冲突。部署项目时选择 Dockerfile/Server 模式，并在 Enzonic 的环境变量中填写 `UUID`、`AGK`、`DOMAIN`，以及需要时的 `TAILSCALE_AUTH_KEY`、`TAILSCALE_STATE_KEY` 等 Secrets。不要把这些值写入仓库。
+
+如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。构建日志应显示依赖安装和 `streamlit run upload-yuancheng.py`，运行日志应出现 `Streamlit 启动脚本已执行`。
+
 Upterm 也会自动启动，作为独立的备用 SSH 通道。使用仓库内的 v0.33.0 Linux amd64/arm64 二进制，校验后复制到 `~/upterm`，不从网络下载；应用日志直接输出 `Upterm SSH connection: ssh ...`。已有会话在重跑时复用，页面执行结束后保持后台运行。`--no-install` 仅跳过 ArgoSB，仍启动 Upterm；ArgoSB/Tailscale 启动失败时也继续尝试 Upterm。
 
 沿用此前允许持有连接命令的人加入 shell 的配置。需要限制连接者时，可设置 `UPTERM_AUTHORIZED_USER`、`UPTERM_AUTHORIZED_KEY` 或 `UPTERM_AUTHORIZED_KEYS`。Upterm 与 Tailscale 的连接命令分别显示在应用日志中。
@@ -450,9 +456,16 @@ Upterm 也会自动启动，作为独立的备用 SSH 通道。使用仓库内�
 
 ```bash
 export UUID="your-uuid"
-export PORT=19999
+export PORT=19999          # Streamlit/旧部署模式中的代理端口
 export AGK="your-cloudflare-tunnel-token"
 export DOMAIN="your.domain.example"
+```
+
+Enzonic/Docker 部署时由平台提供 Web 端口，因此建议单独设置代理端口：
+
+```bash
+export SINGBOX_PORT=19999
+# PORT 由 Enzonic 注入；不要把它设置为 SINGBOX_PORT
 ```
 
 Streamlit 默认使用 sing-box 内置的 `cloudflared` 入站，Cloudflare Tunnel 和 VMess 共用同一个 sing-box 进程；可选的 Tailscale 由独立 `tailscaled` 提供。隧道继续从 `AGK` 获取 token；`PORT` 是 sing-box 本地端口（未设置时默认 `49999`），`DOMAIN` 是 Cloudflare 的 Public Hostname。在 Cloudflare Zero Trust 中将现有 `DOMAIN` 路由保持为 `http://localhost:PORT`（例如 `PORT=19999` 时为 `http://localhost:19999`），路径规则可以保持 `*`。token 只连接已有的远程管理隧道，不会自动创建或修改 Public Hostname 路由。Streamlit 启动不修改 crontab。

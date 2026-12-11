@@ -95,6 +95,14 @@ class BootstrapTests(unittest.TestCase):
                 {"uuid": identifier, "port": 19999, "agk": "token", "domain": "example.test"},
             )
 
+    def test_singbox_port_takes_precedence_over_host_port(self):
+        launcher = load_script("launcher_singbox_port", "upload-yuancheng.py")
+        identifier = "123e4567-e89b-12d3-a456-426614174000"
+        args = launcher.parse_args(["--uuid", identifier, "--agk", "token", "--domain", "example.test"])
+        with patch.dict(launcher.os.environ, {"PORT": "43123", "SINGBOX_PORT": "49999"}, clear=True):
+            settings = launcher.resolve_settings(args)
+        self.assertEqual(settings["port"], 49999)
+
     def test_installer_receives_token_in_environment(self):
         launcher = load_script("launcher", "upload-yuancheng.py")
         identifier = "123e4567-e89b-12d3-a456-426614174000"

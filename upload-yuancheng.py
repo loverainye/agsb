@@ -64,7 +64,11 @@ def resolve_settings(args):
         uuid_module.UUID(uuid_value)
     except ValueError as exc:
         raise ValueError("UUID must be a valid UUID") from exc
-    port_value = args.port or _first_env("PORT", "VMPT", "vmpt") or "49999"
+    # PORT belongs to the hosting platform when this file is run by
+    # Streamlit/Enzonic.  Keep it as a backwards-compatible fallback, but
+    # let an explicit VMPT/SINGBOX_PORT choose the proxy listener so it does
+    # not collide with the web UI port.
+    port_value = args.port or _first_env("SINGBOX_PORT", "VMPT", "vmpt", "PORT") or "49999"
     try:
         port = int(str(port_value))
     except ValueError as exc:

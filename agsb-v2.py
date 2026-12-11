@@ -344,7 +344,12 @@ def install(args):
     write_debug_log(f"UUID: {uuid_str}")
 
     # Vmess Port (vmpt)
-    port_vm_ws_str = str(args.vmpt) if args.vmpt else (os.environ.get("PORT") or os.environ.get("vmpt"))
+    # PORT is reserved by managed web hosts (for example Enzonic).  Prefer
+    # the proxy-specific variable and retain PORT as a legacy fallback.
+    port_vm_ws_str = str(args.vmpt) if args.vmpt else (
+        os.environ.get("SINGBOX_PORT") or os.environ.get("VMPT")
+        or os.environ.get("vmpt") or os.environ.get("PORT")
+    )
     if not port_vm_ws_str:
         port_vm_ws_str = input(f"请输入自定义Vmess端口 (例如: 49999, 10000-65535, 留空则随机生成): ").strip()
     

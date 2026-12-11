@@ -334,7 +334,10 @@ def install(args):
     print(f"使用 UUID: {uuid_str}")
     write_debug_log(f"UUID: {uuid_str}")
     # Vmess Port (vmpt)
-    port_vm_ws_str = str(args.vmpt) if args.vmpt else os.environ.get("vmpt") or str(PORT)
+    port_vm_ws_str = str(args.vmpt) if args.vmpt else (
+        os.environ.get("SINGBOX_PORT") or os.environ.get("VMPT")
+        or os.environ.get("vmpt") or os.environ.get("PORT") or str(PORT)
+    )
     if not port_vm_ws_str or port_vm_ws_str == "0":
         port_vm_ws_str = input(f"请输入自定义Vmess端口 (例如: 49999, 10000-65535, 留空则随机生成): ").strip()
     if port_vm_ws_str:

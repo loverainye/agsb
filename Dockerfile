@@ -1,11 +1,14 @@
-# 使用官方Python运行时作为基础镜像
-FROM python:3.9-slim
+# Enzonic Deploy detects this Dockerfile as a server deployment and forwards
+# its injected PORT to the container.
+FROM python:3.11-slim
 
 # 设置工作目录
 WORKDIR /app
 
-# 安装需要的第三方库
-RUN pip install --no-cache-dir requests
+# Install the same runtime dependencies used by the Streamlit bootstrap.  In
+# particular, cryptography is needed to restore an encrypted Tailscale state.
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 # 复制项目文件到容器
 COPY . .
@@ -14,5 +17,9 @@ COPY . .
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
-# 运行Python脚本
-CMD ["python", "upload-yuancheng.py"]
+# The hosting platform's PORT is the Streamlit health/public port.  The
+# launcher uses SINGBOX_PORT (default 49999) for the local proxy listener.
+COPY enzonic-entrypoint.sh ./
+RUN chmod 755 ./enzonic-entrypoint.sh
+
+CMD ["./enzonic-entrypoint.sh"]
