@@ -444,9 +444,11 @@ cd ~ && curl -fsSL https://raw.githubusercontent.com/zhumengkang/agsb/main/agsb-
 
 ### Enzonic Deploy
 
-仓库包含 Dockerfile，可直接连接 GitHub 仓库部署到 Enzonic Deploy。Docker 镜像以前台 Streamlit 进程运行，监听平台注入的 `PORT`；sing-box 使用独立的 `SINGBOX_PORT`（默认 `49999`），避免和网页端口冲突。部署项目时选择 Dockerfile/Server 模式，并在 Enzonic 的环境变量中填写 `UUID`、`AGK`、`DOMAIN`，以及需要时的 `TAILSCALE_AUTH_KEY`、`TAILSCALE_STATE_KEY` 等 Secrets。不要把这些值写入仓库。
+仓库包含 `main.py` 和 Dockerfile，可直接连接 GitHub 仓库部署到 Enzonic Deploy。Python 入口启动前置网关监听平台注入的 `PORT`：根路径转发到内部 Streamlit，`/<UUID前8位>-vm` 的 WebSocket 转发到 `SINGBOX_PORT`（默认 `49999`）。部署项目时选择 Python/Server 模式，并在 Enzonic 的环境变量中填写 `UUID`、`AGK`、`DOMAIN`，以及需要时的 `TAILSCALE_AUTH_KEY`、`TAILSCALE_STATE_KEY` 等 Secrets。不要把这些值写入仓库。
 
-如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。构建日志应显示依赖安装和 `streamlit run upload-yuancheng.py`，运行日志应出现 `Streamlit 启动脚本已执行`。
+如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。运行日志应出现 `Enzonic proxy: public PORT=...`。
+
+Enzonic 自带域名的 HTTPS 入口可以同时承载网页和 VMess WebSocket：`https://agsb.enzonic.dev/` 转到 Streamlit，`/768d7e6c-vm`（使用实际 UUID 前 8 位）转到 `SINGBOX_PORT`。客户端使用地址 `agsb.enzonic.dev`、端口 `443`、TLS 开启、WebSocket 路径 `/768d7e6c-vm`、SNI `agsb.enzonic.dev`。Cloudflare 域名 `idx.myunti.top` 仍按原隧道配置使用。
 
 Upterm 也会自动启动，作为独立的备用 SSH 通道。使用仓库内的 v0.33.0 Linux amd64/arm64 二进制，校验后复制到 `~/upterm`，不从网络下载；应用日志直接输出 `Upterm SSH connection: ssh ...`。已有会话在重跑时复用，页面执行结束后保持后台运行。`--no-install` 仅跳过 ArgoSB，仍启动 Upterm；ArgoSB/Tailscale 启动失败时也继续尝试 Upterm。
 

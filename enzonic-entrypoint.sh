@@ -15,15 +15,6 @@ fi
 # Never reuse the platform HTTP port for sing-box.  Users can override this
 # with SINGBOX_PORT (or the legacy VMPT variable) in deployment settings.
 export SINGBOX_PORT="${SINGBOX_PORT:-${VMPT:-49999}}"
-export STREAMLIT_SERVER_ADDRESS=0.0.0.0
-export STREAMLIT_SERVER_PORT="$PORT"
-export STREAMLIT_SERVER_HEADLESS=true
-export STREAMLIT_SERVER_ENABLECORS=false
-export STREAMLIT_SERVER_ENABLEXSRFPROTECTION=false
-
-exec streamlit run upload-yuancheng.py \
-    --server.address=0.0.0.0 \
-    --server.port="$PORT" \
-    --server.headless=true \
-    --server.enableCORS=false \
-    --server.enableXsrfProtection=false
+# The proxy owns the public port. It forwards the VMess WebSocket path to
+# SINGBOX_PORT and sends all other HTTP traffic to an internal Streamlit port.
+exec python3 enzonic_proxy.py

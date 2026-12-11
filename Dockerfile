@@ -17,7 +17,7 @@ COPY . .
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
-# The hosting platform's PORT is the Streamlit health/public port.  The
+# The hosting platform's PORT is owned by the Enzonic routing proxy.  The
 # launcher uses SINGBOX_PORT (default 49999) for the local proxy listener.
 COPY enzonic-entrypoint.sh ./
 RUN chmod 755 ./enzonic-entrypoint.sh
