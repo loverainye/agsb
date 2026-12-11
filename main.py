@@ -54,6 +54,7 @@ def _streamlit_command(port: int) -> list[str]:
         "--server.headless=true",
         "--server.enableCORS=false",
         "--server.enableXsrfProtection=false",
+        "--global.developmentMode=false",
     ]
 
 
