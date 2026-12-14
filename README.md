@@ -444,7 +444,12 @@ cd ~ && curl -fsSL https://raw.githubusercontent.com/zhumengkang/agsb/main/agsb-
 
 ### Enzonic Deploy
 
-仓库包含 `main.py` 和 Dockerfile，可直接连接 GitHub 仓库部署到 Enzonic Deploy。Python 入口启动前置网关监听平台注入的 `PORT`：根路径转发到内部 Streamlit，`/<UUID前8位>-vm` 的 WebSocket 转发到 `SINGBOX_PORT`（默认 `49999`）。部署项目时选择 Python/Server 模式，并在 Enzonic 的环境变量中填写 `UUID`、`AGK`、`DOMAIN`，以及需要时的 `TAILSCALE_AUTH_KEY`、`TAILSCALE_STATE_KEY` 等 Secrets。不要把这些值写入仓库。
+独立容器代理使用 [Dockerfile.enzonic](Dockerfile.enzonic) 和
+[专用部署说明](ENZONIC-CONTAINER.md)，不启动 Streamlit，并保持以下原 Python/Streamlit
+入口及依赖原样。容器部署需要平台支持 Dockerfile；此前 Enzonic 构建器明确提示暂不支持，
+不能用 Python/Functions preset 代替容器部署。
+
+原 Enzonic Python 入口 `main.py:app` 会被平台识别为 Functions；它按请求启动内部 Streamlit，将网页及 `/<UUID前8位>-vm` 的 WebSocket 分别转到对应本地端口。该入口作为旧部署方式保留，不属于新的长驻容器目标。原 `Dockerfile` 也继续保留其 Streamlit 启动方式。环境变量和密钥应在各自部署项目中配置，不要写入仓库。
 
 如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。运行日志应出现 `Enzonic proxy: public PORT=...`。
 

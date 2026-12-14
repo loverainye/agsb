@@ -1,0 +1,22 @@
+# Build from the repository root: docker build -f Dockerfile.enzonic .
+# This target is separate from the existing Streamlit Dockerfile/requirements.
+ARG SINGBOX_VERSION=1.14.3
+FROM ghcr.io/sagernet/sing-box:v${SINGBOX_VERSION} AS singbox
+
+FROM python:3.11-slim
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PORT=8080 \
+    SINGBOX_PORT=19999
+
+RUN useradd --create-home --uid 10001 appuser
+WORKDIR /app
+COPY --from=singbox /usr/local/bin/sing-box /usr/local/bin/sing-box
+# Explicit copies keep Streamlit, Functions entrypoints and SSH state out of
+# this image. The container launcher uses only Python's standard library.
+COPY enzonic_container.py tailscale_support.py tailscale_state.py ./
+USER appuser
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD python3 /app/enzonic_container.py --healthcheck
+CMD ["python3", "/app/enzonic_container.py"]
