@@ -444,16 +444,20 @@ cd ~ && curl -fsSL https://raw.githubusercontent.com/zhumengkang/agsb/main/agsb-
 
 ### Enzonic Deploy
 
+Enzonic 直接部署代理应使用 [Node.js Server 专用目录](deploy/enzonic/README.md)：
+Root directory 设为 `deploy/enzonic`，Framework 选择 `Node.js`。此入口直接运行
+sing-box 并转发 WebSocket，独立于根目录的 Python/Streamlit 和 Functions 入口。
+
 独立容器代理使用 [Dockerfile.enzonic](Dockerfile.enzonic) 和
 [专用部署说明](ENZONIC-CONTAINER.md)，不启动 Streamlit，并保持以下原 Python/Streamlit
 入口及依赖原样。容器部署需要平台支持 Dockerfile；此前 Enzonic 构建器明确提示暂不支持，
 不能用 Python/Functions preset 代替容器部署。
 
-原 Enzonic Python 入口 `main.py:app` 会被平台识别为 Functions；它按请求启动内部 Streamlit，将网页及 `/<UUID前8位>-vm` 的 WebSocket 分别转到对应本地端口。该入口作为旧部署方式保留，不属于新的长驻容器目标。原 `Dockerfile` 也继续保留其 Streamlit 启动方式。环境变量和密钥应在各自部署项目中配置，不要写入仓库。
+原 Enzonic Python 入口 `main.py:app` 会被平台识别为 Functions；它依赖内部 Streamlit 页面执行来启动代理，实测可能返回 HTML `200` 而非 WebSocket `101`。文件作为旧部署方式保留，Enzonic 应改用上述 Node.js Server。原 `Dockerfile` 也继续保留其 Streamlit 启动方式。环境变量和密钥应在各自部署项目中配置，不要写入仓库。
 
-如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。运行日志应出现 `Enzonic proxy: public PORT=...`。
+如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。Node.js 运行日志应出现 `Enzonic Server ready`，且 `/healthz` 返回 `204`。
 
-Enzonic 自带域名的 HTTPS 入口可以同时承载网页和 VMess WebSocket：`https://agsb.enzonic.dev/` 转到 Streamlit，`/768d7e6c-vm`（使用实际 UUID 前 8 位）转到 `SINGBOX_PORT`。客户端使用地址 `agsb.enzonic.dev`、端口 `443`、TLS 开启、WebSocket 路径 `/768d7e6c-vm`、SNI `agsb.enzonic.dev`。Cloudflare 域名 `idx.myunti.top` 仍按原隧道配置使用。
+Enzonic Node.js Server 的 HTTPS 入口直接转发 VMess WebSocket：`/768d7e6c-vm`（使用实际 UUID 前 8 位）转到 `SINGBOX_PORT`，根路径为健康检查。客户端使用地址 `agsb.enzonic.dev`、端口 `443`、TLS 开启、WebSocket 路径 `/768d7e6c-vm`、SNI `agsb.enzonic.dev`。Cloudflare 域名 `idx.myunti.top` 仍按原隧道配置使用。
 
 Upterm 也会自动启动，作为独立的备用 SSH 通道。使用仓库内的 v0.33.0 Linux amd64/arm64 二进制，校验后复制到 `~/upterm`，不从网络下载；应用日志直接输出 `Upterm SSH connection: ssh ...`。已有会话在重跑时复用，页面执行结束后保持后台运行。`--no-install` 仅跳过 ArgoSB，仍启动 Upterm；ArgoSB/Tailscale 启动失败时也继续尝试 Upterm。
 
