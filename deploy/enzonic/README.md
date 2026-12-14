@@ -21,7 +21,8 @@ Start: npm start（平台从 package.json 自动识别）
 Cloudflare 隧道；Cloudflare 的已有源站规则仍应为 `http://localhost:19999`。
 
 构建会下载官方固定版本 sing-box 1.14.3，并验证 amd64/arm64 发布文件的 SHA-256。
-运行时复制到独立临时目录，以兼容只读的应用目录。配置通过 stdin 注入，不保存
+运行时先校验并执行构建产物；若应用目录不能执行，尝试用户目录、应用目录、临时目录
+内的独立私有副本，并实际运行配置检查以确认可执行，兼容只读或 `noexec` 挂载。配置通过 stdin 注入，不保存
 AGK 到文件或子进程环境，日志自动隐藏 token。
 
 启动后持续运行 sing-box，代理路径为 `/<UUID 前 8 位>-vm`。HTTP `upgrade` 事件将

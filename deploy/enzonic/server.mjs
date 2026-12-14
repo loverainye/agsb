@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest, VERSION } from './build.mjs';
@@ -120,7 +120,7 @@ export function createGateway(settings, runtime) {
   return server;
 }
 
-async function prepareBinary(env) {
+async function prepareBinary(env, payload, childEnv) {
   const source = env.SINGBOX_BINARY || join(ROOT, 'bin', 'sing-box');
   const binary = await readFile(source);
   if (!env.SINGBOX_BINARY) {
@@ -129,11 +129,38 @@ async function prepareBinary(env) {
       throw new Error('Built sing-box executable does not match its manifest');
     }
   }
-  const directory = await mkdtemp(join(tmpdir(), 'agsb-singbox-'));
-  const target = join(directory, 'sing-box');
-  await writeFile(target, binary, { mode: 0o700 });
-  await chmod(target, 0o700);
-  return { directory, target };
+  const failures = [];
+  // Enzonic can mount /tmp with noexec. Prefer the verified build artifact;
+  // some artifact stores restore files without their executable permission.
+  try {
+    try { await check(source, payload, childEnv); }
+    catch (error) {
+      if (!['EACCES', 'EPERM'].includes(error.code)) throw error;
+      await chmod(source, 0o700);
+      await check(source, payload, childEnv);
+    }
+    return { directory: null, target: source };
+  } catch (error) {
+    if (!['EACCES', 'EPERM', 'EROFS'].includes(error.code)) throw error;
+    failures.push(`${source}: ${error.code}`);
+  }
+  // Keep copies private and probe execution before selecting a filesystem.
+  for (const base of [...new Set([homedir(), ROOT, tmpdir()])]) {
+    let directory;
+    try {
+      directory = await mkdtemp(join(base, '.agsb-singbox-'));
+      const target = join(directory, 'sing-box');
+      await writeFile(target, binary, { mode: 0o700 });
+      await chmod(target, 0o700);
+      await check(target, payload, childEnv);
+      return { directory, target };
+    } catch (error) {
+      if (directory) await rm(directory, { recursive: true, force: true });
+      if (!['EACCES', 'EPERM', 'EROFS', 'ENOENT'].includes(error.code)) throw error;
+      failures.push(`${base}: ${error.code}`);
+    }
+  }
+  throw new Error(`No executable filesystem available for sing-box (${failures.join('; ')})`);
 }
 
 async function check(binary, payload, env) {
@@ -163,9 +190,9 @@ function listening(port) {
 export async function start({ env = process.env, log = console.log } = {}) {
   const settings = settingsFromEnv(env);
   const output = message => log(redact(message, env));
-  const binary = await prepareBinary(env);
   const payload = JSON.stringify(buildConfig(settings));
   const childEnv = childEnvironment(env);
+  const binary = await prepareBinary(env, payload, childEnv);
   let child;
   let stopping = false;
   let cleanup;
@@ -187,13 +214,12 @@ export async function start({ env = process.env, log = console.log } = {}) {
     }
     process.removeListener('SIGTERM', onTerm);
     process.removeListener('SIGINT', onTerm);
-    await rm(binary.directory, { recursive: true, force: true });
+    if (binary.directory) await rm(binary.directory, { recursive: true, force: true });
   })();
   const onTerm = () => { void stop(0); };
   process.once('SIGTERM', onTerm);
   process.once('SIGINT', onTerm);
   try {
-    await check(binary.target, payload, childEnv);
     if (stopping) return { server, stop };
     await new Promise((resolve, rejectListen) => {
       server.once('error', rejectListen);
