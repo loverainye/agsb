@@ -2,9 +2,9 @@ name: Instabox lease window
 
 on:
   schedule:
-    # Run every five minutes during 09:00–17:55 UTC. The shell step
-    # keeps the lease only during 10:00–17:30 Asia/Shanghai.
-    - cron: '*/5 1-9 * * *'
+    # Run every five minutes. The shell step keeps the lease only during
+    # 10:00–17:30 Asia/Shanghai.
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       action:
