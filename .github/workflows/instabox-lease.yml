@@ -43,7 +43,8 @@ jobs:
             deadline="17:30"
           else
             now=$(TZ=Asia/Shanghai date +%H:%M)
-            if [[ "$now" > 09:59 && "$now" < 17:30 ]]; then
+            now_hm=${now/:/}
+            if (( 10#$now_hm >= 1000 && 10#$now_hm < 1730 )); then
               action=wake
             else
               action=release
@@ -76,7 +77,9 @@ jobs:
 
           while true; do
             now=$(TZ=Asia/Shanghai date +%H:%M)
-            if [[ "$now" < "10:00" || "$now" >= "$DEADLINE" ]]; then
+            now_hm=${now/:/}
+            deadline_hm=${DEADLINE/:/}
+            if (( 10#$now_hm < 1000 || 10#$now_hm >= 10#$deadline_hm )); then
               break
             fi
             echo "Renewing Instabox lease at $now Asia/Shanghai"
