@@ -856,3 +856,5 @@ Instabox 机器使用 `agsb-keepalive.service` 维护 activity lease。服务按
 - Secret `INSTABOX_API_KEY`
 
 工作流内已固定当前 Instabox 机器 `agsb2` 的 ID，避免额外配置仓库变量。
+
+`.github/workflows/streamlit-keepalive.yml` 在北京时间 09:00–21:00 每两小时访问 Streamlit 健康地址。默认地址是当前 Streamlit 应用的 `/_stcore/health`，也可以设置 Repository variable `STREAMLIT_HEALTH_URL` 覆盖。2xx 和 3xx 表示应用入口可达，网络错误以及 4xx/5xx 会向 `main` 推送一个空提交，让 Streamlit 重新检测代码并部署。

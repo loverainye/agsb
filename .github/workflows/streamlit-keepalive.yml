@@ -1,0 +1,76 @@
+name: Streamlit keepalive
+
+on:
+  # 09:00, 11:00, 13:00, 15:00, 17:00, 19:00 and 21:00 Asia/Shanghai.
+  # GitHub Actions cron uses UTC.
+  schedule:
+    - cron: '0 1,3,5,7,9,11,13 * * *'
+  workflow_dispatch:
+    inputs:
+      health_url:
+        description: Optional health URL override
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    env:
+      DEFAULT_HEALTH_URL: https://ng2bkrggphetjjf25empsj.streamlit.app/_stcore/health
+      CONFIGURED_HEALTH_URL: ${{ vars.STREAMLIT_HEALTH_URL }}
+      MANUAL_HEALTH_URL: ${{ inputs.health_url }}
+    steps:
+      - name: Check Streamlit health endpoint
+        id: health
+        shell: bash
+        run: |
+          set -u
+          health_url="${MANUAL_HEALTH_URL:-}"
+          if [ -z "$health_url" ]; then
+            health_url="${CONFIGURED_HEALTH_URL:-}"
+          fi
+          if [ -z "$health_url" ]; then
+            health_url="$DEFAULT_HEALTH_URL"
+          fi
+          case "$health_url" in
+            http://*|https://*) ;;
+            *)
+              echo "Invalid health URL"
+              echo "healthy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+
+          status=$(curl --silent --show-error --max-time 30 \
+            --output /tmp/streamlit-health.body \
+            --write-out '%{http_code}' "$health_url" 2>/tmp/streamlit-health.error || true)
+          echo "Health endpoint status: $status"
+          echo "Health endpoint: $health_url"
+
+          # A 3xx response is expected when the Streamlit app requires login.
+          if [[ "$status" =~ ^2[0-9][0-9]$ || "$status" =~ ^3[0-9][0-9]$ ]]; then
+            echo "healthy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "healthy=false" >> "$GITHUB_OUTPUT"
+            cat /tmp/streamlit-health.error 2>/dev/null || true
+          fi
+
+      - name: Checkout main for a deployment refresh
+        if: steps.health.outputs.healthy != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Push an empty deployment refresh commit
+        if: steps.health.outputs.healthy != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "Refresh Streamlit deployment"
+          git push origin HEAD:main
