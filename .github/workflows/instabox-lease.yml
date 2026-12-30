@@ -43,7 +43,7 @@ jobs:
             deadline="17:30"
           else
             now=$(TZ=Asia/Shanghai date +%H:%M)
-            if [[ "$now" >= "10:00" && "$now" < "17:30" ]]; then
+            if [[ "$now" > 09:59 && "$now" < 17:30 ]]; then
               action=wake
             else
               action=release
