@@ -849,7 +849,7 @@ echo "nameserver 8.8.8.8" >> /etc/resolv.conf
 
 ### Instabox daytime lease
 
-Instabox 机器使用 `agsb-keepalive.service` 维护 activity lease。服务按 `Asia/Shanghai` 判断时间，在 10:00–17:30 每两分钟续租 `agsb-daytime`，其他时间删除租约并允许机器自动暂停。GitHub Actions 位于 `.github/workflows/instabox-lease.yml`，每天 10:00 UTC+8 唤醒机器并创建租约，17:30 UTC+8 删除租约，也支持手动 `wake` 和 `release`。
+Instabox 机器使用 `agsb-keepalive.service` 维护 activity lease。服务按 `Asia/Shanghai` 判断时间，在 10:00–17:30 每两分钟续租 `agsb-daytime`，其他时间删除租约并允许机器自动暂停。GitHub Actions 位于 `.github/workflows/instabox-lease.yml`，每 5 分钟运行一次，在 10:00–17:30 UTC+8 唤醒机器并续租，其他时间释放租约，也支持手动 `wake` 和 `release`。
 
 在 GitHub 仓库中配置以下 Secret 后，定时任务才会调用 Instabox API：
 

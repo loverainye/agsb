@@ -2,10 +2,9 @@ name: Instabox lease window
 
 on:
   schedule:
-    # 10:00 Asia/Shanghai = 02:00 UTC
-    - cron: '0 2 * * *'
-    # 17:30 Asia/Shanghai = 09:30 UTC
-    - cron: '30 9 * * *'
+    # Run every five minutes during 09:00–17:55 UTC. The shell step
+    # keeps the lease only during 10:00–17:30 Asia/Shanghai.
+    - cron: '*/5 1-9 * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -20,6 +19,9 @@ on:
 jobs:
   lease:
     runs-on: ubuntu-latest
+    concurrency:
+      group: instabox-daytime-lease
+      cancel-in-progress: true
     steps:
       - name: Choose lease action
         id: action
@@ -31,10 +33,13 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             action="$MANUAL_ACTION"
-          elif [ "$EVENT_SCHEDULE" = "30 9 * * *" ]; then
-            action=release
           else
-            action=wake
+            now=$(TZ=Asia/Shanghai date +%H:%M)
+            if [[ "$now" >= "10:00" && "$now" < "17:30" ]]; then
+              action=wake
+            else
+              action=release
+            fi
           fi
           echo "action=$action" >> "$GITHUB_OUTPUT"
 
@@ -55,7 +60,7 @@ jobs:
             -X PUT "$api/activity-leases/agsb-daytime" \
             -H "X-API-Key: $INSTABOX_API_KEY" \
             -H 'Content-Type: application/json' \
-            --data '{"ttlSeconds":300}'
+            --data '{"ttlSeconds":600}'
 
       - name: Release lease
         if: steps.action.outputs.action == 'release'
