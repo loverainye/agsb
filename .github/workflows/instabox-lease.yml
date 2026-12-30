@@ -1,10 +1,15 @@
 name: Instabox lease window
 
 on:
+  push:
+    branches:
+      - main
   schedule:
-    # Run every five minutes. The shell step keeps the lease only during
-    # 10:00–17:30 Asia/Shanghai.
-    - cron: '*/5 * * * *'
+    # 10:00 Asia/Shanghai = 02:00 UTC. Keep the first job below the
+    # GitHub-hosted job limit, then hand over at 16:00 Asia/Shanghai.
+    - cron: '0 2 * * *'
+    # 16:00 Asia/Shanghai = 08:00 UTC. Continue until 17:30 Asia/Shanghai.
+    - cron: '0 8 * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -19,12 +24,14 @@ on:
 jobs:
   lease:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     concurrency:
       group: instabox-daytime-lease
       cancel-in-progress: true
     steps:
-      - name: Choose lease action
+      - name: Choose action and lease deadline
         id: action
+        shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
@@ -33,6 +40,7 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             action="$MANUAL_ACTION"
+            deadline="17:30"
           else
             now=$(TZ=Asia/Shanghai date +%H:%M)
             if [[ "$now" >= "10:00" && "$now" < "17:30" ]]; then
@@ -40,33 +48,52 @@ jobs:
             else
               action=release
             fi
+            if [ "$EVENT_SCHEDULE" = "0 2 * * *" ]; then
+              deadline="16:00"
+            else
+              deadline="17:30"
+            fi
           fi
           echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "deadline=$deadline" >> "$GITHUB_OUTPUT"
 
-      - name: Wake and acquire lease
+      - name: Wake and renew lease
         if: steps.action.outputs.action == 'wake'
         env:
           INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
           INSTABOX_MACHINE_ID: m_agrmkbfxpmqfi67o6l4yos2aky
+          DEADLINE: ${{ steps.action.outputs.deadline }}
+        shell: bash
         run: |
-          set -euo pipefail
+          set -u
           test -n "$INSTABOX_API_KEY"
           test -n "$INSTABOX_MACHINE_ID"
           api="https://api.instabox.sh/v1/machines/$INSTABOX_MACHINE_ID"
+
           curl --fail-with-body --silent --show-error --retry 3 \
             -X POST "$api/wake" \
-            -H "X-API-Key: $INSTABOX_API_KEY"
-          curl --fail-with-body --silent --show-error --retry 3 \
-            -X PUT "$api/activity-leases/agsb-daytime" \
-            -H "X-API-Key: $INSTABOX_API_KEY" \
-            -H 'Content-Type: application/json' \
-            --data '{"ttlSeconds":600}'
+            -H "X-API-Key: $INSTABOX_API_KEY" || true
+
+          while true; do
+            now=$(TZ=Asia/Shanghai date +%H:%M)
+            if [[ "$now" < "10:00" || "$now" >= "$DEADLINE" ]]; then
+              break
+            fi
+            echo "Renewing Instabox lease at $now Asia/Shanghai"
+            curl --fail-with-body --silent --show-error --retry 3 \
+              -X PUT "$api/activity-leases/agsb-daytime" \
+              -H "X-API-Key: $INSTABOX_API_KEY" \
+              -H 'Content-Type: application/json' \
+              --data '{"ttlSeconds":600}' || true
+            sleep 240
+          done
 
       - name: Release lease
         if: steps.action.outputs.action == 'release'
         env:
           INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
           INSTABOX_MACHINE_ID: m_agrmkbfxpmqfi67o6l4yos2aky
+        shell: bash
         run: |
           set -euo pipefail
           test -n "$INSTABOX_API_KEY"
