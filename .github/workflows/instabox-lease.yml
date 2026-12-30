@@ -42,7 +42,7 @@ jobs:
         if: steps.action.outputs.action == 'wake'
         env:
           INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
-          INSTABOX_MACHINE_ID: ${{ vars.INSTABOX_MACHINE_ID }}
+          INSTABOX_MACHINE_ID: m_agrmkbfxpmqfi67o6l4yos2aky
         run: |
           set -euo pipefail
           test -n "$INSTABOX_API_KEY"
@@ -61,7 +61,7 @@ jobs:
         if: steps.action.outputs.action == 'release'
         env:
           INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
-          INSTABOX_MACHINE_ID: ${{ vars.INSTABOX_MACHINE_ID }}
+          INSTABOX_MACHINE_ID: m_agrmkbfxpmqfi67o6l4yos2aky
         run: |
           set -euo pipefail
           test -n "$INSTABOX_API_KEY"
