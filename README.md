@@ -442,23 +442,6 @@ cd ~ && curl -fsSL https://raw.githubusercontent.com/zhumengkang/agsb/main/agsb-
 
 `upload-yuancheng.py` 是 Streamlit 入口。打开应用页面后，脚本在后台启动 `agsb-v2.py`；私有应用需先登录。只有 Uvicorn 日志时，先确认页面已加载。SSH 使用官方 Tailscale 二进制程序，启用方式和身份恢复配置见下文；应用日志会输出 `Tailscale SSH connection: ssh ...`。连接命令不写入 TXT 文件，也不上传到第三方文件服务。
 
-### Enzonic Deploy
-
-Enzonic 直接部署代理应使用 [Node.js Server 专用目录](deploy/enzonic/README.md)：
-Root directory 设为 `deploy/enzonic`，Framework 选择 `Node.js`。此入口直接运行
-sing-box 并转发 WebSocket，独立于根目录的 Python/Streamlit 和 Functions 入口。
-
-独立容器代理使用 [Dockerfile.enzonic](Dockerfile.enzonic) 和
-[专用部署说明](ENZONIC-CONTAINER.md)，不启动 Streamlit，并保持以下原 Python/Streamlit
-入口及依赖原样。容器部署需要平台支持 Dockerfile；此前 Enzonic 构建器明确提示暂不支持，
-不能用 Python/Functions preset 代替容器部署。
-
-原 Enzonic Python 入口 `main.py:app` 会被平台识别为 Functions；它依赖内部 Streamlit 页面执行来启动代理，实测可能返回 HTML `200` 而非 WebSocket `101`。文件作为旧部署方式保留，Enzonic 应改用上述 Node.js Server。原 `Dockerfile` 也继续保留其 Streamlit 启动方式。环境变量和密钥应在各自部署项目中配置，不要写入仓库。
-
-如果部署面板没有自动识别端口，使用 `PORT` 作为 Web/健康检查端口，不要把 `SINGBOX_PORT` 填成同一个值。Enzonic 的 Hobby 服务器会在空闲后休眠；需要持续保持隧道或 Tailscale 节点在线时，应使用不休眠的计划。Node.js 运行日志应出现 `Enzonic Server ready`，且 `/healthz` 返回 `204`。
-
-Enzonic Node.js Server 的 HTTPS 入口直接转发 VMess WebSocket：`/768d7e6c-vm`（使用实际 UUID 前 8 位）转到 `SINGBOX_PORT`，根路径为健康检查。客户端使用地址 `agsb.enzonic.dev`、端口 `443`、TLS 开启、WebSocket 路径 `/768d7e6c-vm`、SNI `agsb.enzonic.dev`。Cloudflare 域名 `idx.myunti.top` 仍按原隧道配置使用。
-
 Upterm 也会自动启动，作为独立的备用 SSH 通道。使用仓库内的 v0.33.0 Linux amd64/arm64 二进制，校验后复制到 `~/upterm`，不从网络下载；应用日志直接输出 `Upterm SSH connection: ssh ...`。已有会话在重跑时复用，页面执行结束后保持后台运行。`--no-install` 仅跳过 ArgoSB，仍启动 Upterm；ArgoSB/Tailscale 启动失败时也继续尝试 Upterm。
 
 沿用此前允许持有连接命令的人加入 shell 的配置。需要限制连接者时，可设置 `UPTERM_AUTHORIZED_USER`、`UPTERM_AUTHORIZED_KEY` 或 `UPTERM_AUTHORIZED_KEYS`。Upterm 与 Tailscale 的连接命令分别显示在应用日志中。
@@ -467,16 +450,9 @@ Upterm 也会自动启动，作为独立的备用 SSH 通道。使用仓库内�
 
 ```bash
 export UUID="your-uuid"
-export PORT=19999          # Streamlit/旧部署模式中的代理端口
+export PORT=19999
 export AGK="your-cloudflare-tunnel-token"
 export DOMAIN="your.domain.example"
-```
-
-Enzonic/Docker 部署时由平台提供 Web 端口，因此建议单独设置代理端口：
-
-```bash
-export SINGBOX_PORT=19999
-# PORT 由 Enzonic 注入；不要把它设置为 SINGBOX_PORT
 ```
 
 Streamlit 默认使用 sing-box 内置的 `cloudflared` 入站，Cloudflare Tunnel 和 VMess 共用同一个 sing-box 进程；可选的 Tailscale 由独立 `tailscaled` 提供。隧道继续从 `AGK` 获取 token；`PORT` 是 sing-box 本地端口（未设置时默认 `49999`），`DOMAIN` 是 Cloudflare 的 Public Hostname。在 Cloudflare Zero Trust 中将现有 `DOMAIN` 路由保持为 `http://localhost:PORT`（例如 `PORT=19999` 时为 `http://localhost:19999`），路径规则可以保持 `*`。token 只连接已有的远程管理隧道，不会自动创建或修改 Public Hostname 路由。Streamlit 启动不修改 crontab。
@@ -870,3 +846,12 @@ echo "nameserver 8.8.8.8" >> /etc/resolv.conf
 ---
 
 **⚠️ 免责声明**: 此工具仅供学习和技术研究使用，请遵守当地法律法规。
+
+### Instabox daytime lease
+
+Instabox 机器使用 `agsb-keepalive.service` 维护 activity lease。服务按 `Asia/Shanghai` 判断时间，在 10:00–17:30 每两分钟续租 `agsb-daytime`，其他时间删除租约并允许机器自动暂停。GitHub Actions 位于 `.github/workflows/instabox-lease.yml`，每天 10:00 UTC+8 唤醒机器并创建租约，17:30 UTC+8 删除租约，也支持手动 `wake` 和 `release`。
+
+在 GitHub 仓库中配置以下值后，定时任务才会调用 Instabox API：
+
+- Secret `INSTABOX_API_KEY`
+- Repository variable `INSTABOX_MACHINE_ID`，值为 Instabox 机器 ID

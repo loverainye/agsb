@@ -1,0 +1,71 @@
+name: Instabox lease window
+
+on:
+  schedule:
+    # 10:00 Asia/Shanghai = 02:00 UTC
+    - cron: '0 2 * * *'
+    # 17:30 Asia/Shanghai = 09:30 UTC
+    - cron: '30 9 * * *'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Lease action to run
+        required: true
+        default: wake
+        type: choice
+        options:
+          - wake
+          - release
+
+jobs:
+  lease:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Choose lease action
+        id: action
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            action="$MANUAL_ACTION"
+          elif [ "$EVENT_SCHEDULE" = "30 9 * * *" ]; then
+            action=release
+          else
+            action=wake
+          fi
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+
+      - name: Wake and acquire lease
+        if: steps.action.outputs.action == 'wake'
+        env:
+          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_MACHINE_ID: ${{ vars.INSTABOX_MACHINE_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$INSTABOX_API_KEY"
+          test -n "$INSTABOX_MACHINE_ID"
+          api="https://api.instabox.sh/v1/machines/$INSTABOX_MACHINE_ID"
+          curl --fail-with-body --silent --show-error --retry 3 \
+            -X POST "$api/wake" \
+            -H "X-API-Key: $INSTABOX_API_KEY"
+          curl --fail-with-body --silent --show-error --retry 3 \
+            -X PUT "$api/activity-leases/agsb-daytime" \
+            -H "X-API-Key: $INSTABOX_API_KEY" \
+            -H 'Content-Type: application/json' \
+            --data '{"ttlSeconds":300}'
+
+      - name: Release lease
+        if: steps.action.outputs.action == 'release'
+        env:
+          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_MACHINE_ID: ${{ vars.INSTABOX_MACHINE_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$INSTABOX_API_KEY"
+          test -n "$INSTABOX_MACHINE_ID"
+          curl --fail-with-body --silent --show-error --retry 3 \
+            -X DELETE "https://api.instabox.sh/v1/machines/$INSTABOX_MACHINE_ID/activity-leases/agsb-daytime" \
+            -H "X-API-Key: $INSTABOX_API_KEY"
